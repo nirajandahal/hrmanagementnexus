@@ -5,6 +5,8 @@ import { requireAuth, AuthError, ForbiddenError } from "@/modules/auth/rbac";
 import { addUtcDays, getMonthRangeUtc, toUtcDateOnly } from "@/lib/date";
 import { formatMinutesDecimal, sanitizeCsvCell } from "@/lib/utils";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(req: NextRequest) {
   try {
     await requireAuth([Role.SUPER_ADMIN]);

@@ -5,6 +5,8 @@ import { requireAuth, AuthError, ForbiddenError } from "@/modules/auth/rbac";
 import { parseIsoDateToUtc } from "@/lib/date";
 import { calculateLabourActAttendance, NEPAL_DEFAULT_SHIFT } from "@/modules/attendance/labour-act";
 
+export const dynamic = "force-dynamic";
+
 /**
  * Biometric Device Punch Import Endpoint (HR Admin only)
  * Accepts JSON array: [{ employeeCode, date: "YYYY-MM-DD", clockIn: ISO, clockOut: ISO }]

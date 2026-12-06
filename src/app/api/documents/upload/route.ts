@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { requireAuth, AuthError, ForbiddenError } from "@/modules/auth/rbac";
 import { getStorageProvider, validateUploadFile } from "@/modules/documents/storage";
 
+export const dynamic = "force-dynamic";
+
 export async function POST(req: NextRequest) {
   try {
     const actor = await requireAuth([Role.SUPER_ADMIN]);

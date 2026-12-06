@@ -5,6 +5,8 @@ import { requireAuth, AuthError, ForbiddenError } from "@/modules/auth/rbac";
 import { resolveActiveOrganizationId } from "@/lib/company-context";
 import { sanitizeCsvCell } from "@/lib/utils";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(req: NextRequest) {
   try {
     const actor = await requireAuth([Role.SUPER_ADMIN]);

@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireAuth, canAccessDocument, AuthError, ForbiddenError } from "@/modules/auth/rbac";
 import { getStorageProvider } from "@/modules/documents/storage";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(
   req: NextRequest,
   context: { params: { id: string } }
