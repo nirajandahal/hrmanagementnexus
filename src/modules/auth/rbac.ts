@@ -1,4 +1,3 @@
-import { cache } from "react";
 import { getServerSession } from "next-auth";
 import { Role } from "@prisma/client";
 import { authOptions } from "./auth-options";
@@ -32,7 +31,7 @@ export interface SessionActor {
   organizationId: string | null;
 }
 
-export const getSessionActor = cache(async (): Promise<SessionActor | null> => {
+export async function getSessionActor(): Promise<SessionActor | null> {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) {
     return null;
@@ -48,7 +47,7 @@ export const getSessionActor = cache(async (): Promise<SessionActor | null> => {
     departmentId: session.user.departmentId,
     organizationId: session.user.organizationId,
   };
-});
+}
 
 export async function requireAuth(allowedRoles?: Role[]): Promise<SessionActor> {
   const actor = await getSessionActor();
