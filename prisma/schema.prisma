@@ -1,0 +1,1077 @@
+// Nexus HRMS - Full Production Schema (Nepal Labour Act 2074 & SSF Compliant)
+// Preserves all MVP core models while supporting Multi-Company Groups, Recruitment,
+// Shifts/Overtime/Regularization, Statutory Leave & Encashment, Payroll/SSF/Tax,
+// Performance Appraisals, ESS Notices/Requests, and Section 148 Separations.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ==========================================
+// ENUMS
+// ==========================================
+
+enum Role {
+  SUPER_ADMIN
+  MANAGER
+  EMPLOYEE
+}
+
+enum EmploymentStatus {
+  ACTIVE
+  ON_LEAVE
+  TERMINATED
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum MaritalStatus {
+  SINGLE
+  MARRIED
+  OTHER
+}
+
+enum ContractCategory {
+  PERMANENT
+  TIME_BASED
+  WORK_BASED
+  CASUAL
+  PART_TIME
+}
+
+enum DocumentCategory {
+  IDENTITY
+  OFFER_LETTER
+  CONTRACT
+  TAX
+  CITIZENSHIP
+  CERTIFICATE
+  EXPERIENCE_LETTER
+  OTHER
+}
+
+enum LeaveRequestStatus {
+  PENDING
+  MANAGER_APPROVED
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum HalfDaySession {
+  FIRST_HALF
+  SECOND_HALF
+}
+
+enum AttendanceStatus {
+  PRESENT
+  HALF_DAY
+  ABSENT
+  ON_LEAVE
+}
+
+enum AttendanceSource {
+  WEB
+  BIOMETRIC
+  MOBILE_GPS
+  MANUAL
+}
+
+enum WorkMode {
+  OFFICE
+  REMOTE
+  FIELD
+}
+
+enum RegularizationStatus {
+  PENDING
+  MANAGER_APPROVED
+  HR_VERIFIED
+  REJECTED
+}
+
+enum ManpowerStatus {
+  PENDING_DEPT_HEAD
+  PENDING_HR
+  APPROVED
+  REJECTED
+}
+
+enum VacancyStatus {
+  OPEN
+  ON_HOLD
+  CLOSED
+}
+
+enum CandidateStage {
+  APPLIED
+  SCREENING
+  INTERVIEW
+  SELECTED
+  OFFER_SENT
+  AGREEMENT_SIGNED
+  HIRED
+  REJECTED
+}
+
+enum SalaryComponentType {
+  EARNING
+  DEDUCTION
+}
+
+enum CalculationMethod {
+  FIXED
+  PERCENT_OF_BASIC
+}
+
+enum PayrollStatus {
+  DRAFT
+  HR_VERIFIED
+  FINANCE_APPROVED
+  LOCKED
+}
+
+enum PerformanceCycleStatus {
+  DRAFT
+  ACTIVE
+  REVIEW
+  COMPLETED
+}
+
+enum GoalStatus {
+  ON_TRACK
+  AT_RISK
+  COMPLETED
+}
+
+enum AppraisalStage {
+  SELF_EVALUATION
+  MANAGER_REVIEW
+  DEPT_HEAD_REVIEW
+  HR_REVIEW
+  MANAGEMENT_APPROVED
+  COMPLETED
+}
+
+enum HrRequestType {
+  ADVANCE_SALARY
+  LOAN
+  EMPLOYMENT_LETTER
+  SALARY_CERTIFICATE
+  ASSET_REQUEST
+  OTHER
+}
+
+enum HrRequestStatus {
+  PENDING
+  MANAGER_APPROVED
+  HR_APPROVED
+  REJECTED
+}
+
+enum SeparationType {
+  VOLUNTARY_RESIGNATION
+  TERMINATION
+  RETRENCHMENT
+  RETIREMENT
+  CONTRACT_EXPIRY
+  DEATH
+}
+
+enum SeparationStatus {
+  SUBMITTED
+  DEPT_REVIEW
+  HR_REVIEW
+  MANAGEMENT_APPROVED
+  CLEARANCE_IN_PROGRESS
+  SETTLED
+  REJECTED
+}
+
+// ==========================================
+// MODULE 1: ORGANIZATION & MULTI-COMPANY GROUP
+// ==========================================
+
+model OrganizationGroup {
+  id          String   @id @default(cuid())
+  name        String
+  code        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  companies Organization[]
+}
+
+model Organization {
+  id                   String   @id @default(cuid())
+  groupId              String?
+  name                 String
+  slug                 String   @unique
+  currency             String   @default("NPR")
+  timezone             String   @default("Asia/Kathmandu")
+  panVatNumber         String?
+  ssfEmployerNumber    String?
+  registrationNumber   String?
+  address              String?
+  phone                String?
+  email                String?
+  weeklyHolidayDay     Int      @default(6) // 0=Sun .. 6=Sat (Nepal default Saturday)
+  fiscalYearStartMonth Int      @default(7) // Shrawan (July)
+  isPrimary            Boolean  @default(false)
+
+  // Configurable Nepal SSF & Labour Act defaults
+  employeeSsfPercent     Float @default(11.0)
+  employerSsfPercent     Float @default(20.0)
+  employeePfPercent      Float @default(10.0)
+  employerPfPercent      Float @default(10.0)
+  employerGratuityPct    Float @default(8.33)
+  employerInsurancePct   Float @default(1.67)
+  employerSstPct         Float @default(1.0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  group              OrganizationGroup?     @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  branches           CompanyBranch[]
+  departments        Department[]
+  designations       Designation[]
+  employees          EmployeeProfile[]
+  leaveTypes         LeaveType[]
+  publicHolidays     PublicHoliday[]
+  workShifts         WorkShift[]
+  salaryComponents   SalaryComponent[]
+  payrollRuns        PayrollRun[]
+  manpowerRequests   ManpowerRequest[]
+  vacancies          JobVacancy[]
+  performanceCycles  PerformanceCycle[]
+  notices            CompanyNotice[]
+  attendanceLocks    AttendanceMonthLock[]
+}
+
+model CompanyBranch {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  code           String
+  address        String?
+  city           String?
+  phone          String?
+  isHeadOffice   Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employees    EmployeeProfile[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId])
+}
+
+model Designation {
+  id             String   @id @default(cuid())
+  organizationId String
+  title          String
+  code           String
+  level          Int      @default(1)
+  description    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employees    EmployeeProfile[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId])
+}
+
+// ==========================================
+// MODULE A: AUTHENTICATION & RBAC
+// ==========================================
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  passwordHash  String?
+  role          Role      @default(EMPLOYEE)
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts        Account[]
+  sessions        Session[]
+  employeeProfile EmployeeProfile?
+  uploadedDocs    Document[]       @relation("UploadedByUser")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ==========================================
+// MODULE 2: EMPLOYEE MANAGEMENT (HRIS)
+// ==========================================
+
+model Department {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  code           String
+  description    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employees        EmployeeProfile[]
+  manpowerRequests ManpowerRequest[]
+  vacancies        JobVacancy[]
+
+  @@unique([organizationId, name])
+  @@unique([organizationId, code])
+  @@index([organizationId])
+}
+
+model EmployeeProfile {
+  id               String           @id @default(cuid())
+  organizationId   String
+  userId           String           @unique
+  employeeCode     String           @unique
+  fullName         String
+  email            String           @unique
+  phone            String?
+  emergencyContact String?
+  departmentId     String
+  designation      String
+  designationId    String?
+  branchId         String?
+  managerId        String?
+  joiningDate      DateTime         @db.Date
+  status           EmploymentStatus @default(ACTIVE)
+  workLocation     String?          @default("Headquarters")
+
+  // Personal & Identification (Module 2)
+  dateOfBirth               DateTime?      @db.Date
+  gender                    Gender?
+  maritalStatus             MaritalStatus? @default(SINGLE)
+  citizenshipNumber         String?
+  citizenshipIssuedDistrict String?
+  panNumber                 String?
+  currentAddress            String?
+  permanentAddress          String?
+  emergencyContactRelation  String?
+
+  // Contract & Nepal Legal Terms (Module 2 & 3)
+  contractCategory   ContractCategory @default(PERMANENT)
+  probationEndDate   DateTime?        @db.Date
+  contractEndDate    DateTime?        @db.Date
+  noticePeriodDays   Int              @default(30)
+  workingHoursPerDay Float            @default(8)
+  isVerified         Boolean          @default(true)
+  verifiedAt         DateTime?
+
+  // Banking & SSF (Module 2 & 6)
+  bankName                 String?
+  bankBranch               String?
+  bankAccountNumber        String?
+  ssfNumber                String?
+  ssfEnrolled              Boolean @default(true)
+  ssfContributionBaseMinor Int?
+
+  // Static compensation metadata in minor units (paisa/cents)
+  baseSalaryMinor Int    @default(0)
+  currency        String @default("NPR")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  organization    Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department      Department        @relation(fields: [departmentId], references: [id])
+  designationRef  Designation?      @relation(fields: [designationId], references: [id], onDelete: SetNull)
+  branch          CompanyBranch?    @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  manager         EmployeeProfile?  @relation("ManagerReports", fields: [managerId], references: [id], onDelete: SetNull)
+  directReports   EmployeeProfile[] @relation("ManagerReports")
+
+  documents            Document[]
+  educations           EmployeeEducation[]
+  experiences          EmployeeExperience[]
+  salaryComponents     EmployeeSalaryComponent[]
+  leaveBalances        LeaveBalance[]
+  leaveRequests        LeaveRequest[]            @relation("EmployeeLeaveRequests")
+  reviewedLeaves       LeaveRequest[]            @relation("ReviewedLeaveRequests")
+  leaveEncashments     LeaveEncashmentRequest[]
+  attendanceLogs       AttendanceLog[]
+  regularizations      AttendanceRegularization[]
+  payslips             Payslip[]
+  goals                EmployeeGoalKpi[]
+  appraisals           PerformanceAppraisal[]
+  hrRequests           HrRequest[]
+  separationRequests   SeparationRequest[]
+  publishedNotices     CompanyNotice[]
+  manpowerRequests     ManpowerRequest[]
+
+  @@index([organizationId])
+  @@index([departmentId])
+  @@index([managerId])
+  @@index([status])
+}
+
+model EmployeeEducation {
+  id          String   @id @default(cuid())
+  employeeId  String
+  degree      String
+  institution String
+  fieldOfStudy String?
+  passedYear  Int?
+  grade       String?
+  createdAt   DateTime @default(now())
+
+  employee EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId])
+}
+
+model EmployeeExperience {
+  id           String    @id @default(cuid())
+  employeeId   String
+  companyName  String
+  jobTitle     String
+  startDate    DateTime  @db.Date
+  endDate      DateTime? @db.Date
+  responsibilities String?
+  createdAt    DateTime  @default(now())
+
+  employee EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId])
+}
+
+model Document {
+  id            String           @id @default(cuid())
+  employeeId    String
+  title         String
+  category      DocumentCategory @default(OTHER)
+  fileName      String
+  mimeType      String
+  sizeBytes     Int
+  storageDriver String           @default("local")
+  storageKey    String
+  uploadedById  String
+  createdAt     DateTime         @default(now())
+
+  employee   EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  uploadedBy User            @relation("UploadedByUser", fields: [uploadedById], references: [id])
+
+  @@index([employeeId])
+}
+
+// ==========================================
+// MODULE 3: RECRUITMENT & ONBOARDING
+// ==========================================
+
+model ManpowerRequest {
+  id                    String           @id @default(cuid())
+  organizationId        String
+  departmentId          String
+  requestedById         String
+  designationTitle      String
+  headcount             Int              @default(1)
+  employmentCategory    ContractCategory @default(PERMANENT)
+  justification         String
+  status                ManpowerStatus   @default(PENDING_DEPT_HEAD)
+  deptHeadApprovedById  String?
+  hrApprovedById        String?
+  reviewComment         String?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  department   Department      @relation(fields: [departmentId], references: [id])
+  requestedBy  EmployeeProfile @relation(fields: [requestedById], references: [id])
+  vacancies    JobVacancy[]
+
+  @@index([organizationId, status])
+}
+
+model JobVacancy {
+  id                  String           @id @default(cuid())
+  organizationId      String
+  manpowerRequestId   String?
+  departmentId        String
+  title               String
+  code                String
+  employmentCategory  ContractCategory @default(PERMANENT)
+  description         String
+  workingHoursDesc    String           @default("48 hours/week (8 hrs/day, 30-min rest break after 5 hrs)")
+  probationMonths     Int              @default(6)
+  noticePeriodDays    Int              @default(30)
+  salaryMinMinor      Int              @default(0)
+  salaryMaxMinor      Int              @default(0)
+  closingDate         DateTime?        @db.Date
+  status              VacancyStatus    @default(OPEN)
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  organization    Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  manpowerRequest ManpowerRequest?       @relation(fields: [manpowerRequestId], references: [id], onDelete: SetNull)
+  department      Department             @relation(fields: [departmentId], references: [id])
+  applications    CandidateApplication[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId, status])
+}
+
+model CandidateApplication {
+  id                   String         @id @default(cuid())
+  vacancyId            String
+  fullName             String
+  email                String
+  phone                String?
+  coverNote            String?
+  cvSummary            String?
+  stage                CandidateStage @default(APPLIED)
+  interviewDate        DateTime?
+  interviewNotes       String?
+  evaluationScore      Int?
+  offerSalaryMinor     Int?
+  probationMonths      Int            @default(6)
+  noticePeriodDays     Int            @default(30)
+  proposedStartDate    DateTime?      @db.Date
+  agreementAccepted    Boolean        @default(false)
+  convertedEmployeeId  String?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  vacancy JobVacancy @relation(fields: [vacancyId], references: [id], onDelete: Cascade)
+
+  @@index([vacancyId, stage])
+}
+
+// ==========================================
+// MODULE 5: LEAVE & NEPAL LABOUR ACT 2074
+// ==========================================
+
+model LeaveType {
+  id                      String   @id @default(cuid())
+  organizationId          String
+  name                    String
+  code                    String
+  description             String?
+  defaultAnnualQuota      Float
+  isPaid                  Boolean  @default(true)
+  requiresDocument        Boolean  @default(false)
+  color                   String   @default("#2563eb")
+  isActive                Boolean  @default(true)
+
+  // Configurable Nepal Labour Act 2074 Legal Rules
+  maxAccumulationDays     Float?
+  accrualPerDaysWorked    Float?   // e.g., 20 for Home Leave (1 day per 20 days worked)
+  allowHalfDay            Boolean  @default(true)
+  allowCarryForward       Boolean  @default(false)
+  allowEncashment         Boolean  @default(false)
+  genderRestriction       Gender?
+  paidDaysCap             Int?     // e.g., Maternity: 60 paid out of 98 total days
+  requiresHrApproval      Boolean  @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  organization     Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  leaveBalances    LeaveBalance[]
+  leaveRequests    LeaveRequest[]
+  encashmentReqs   LeaveEncashmentRequest[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId])
+}
+
+model LeaveBalance {
+  id             String   @id @default(cuid())
+  employeeId     String
+  leaveTypeId    String
+  year           Int
+  allocated      Float
+  carriedForward Float    @default(0)
+  used           Float    @default(0)
+  encashed       Float    @default(0)
+  remaining      Float
+  updatedAt      DateTime @updatedAt
+
+  employee  EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  leaveType LeaveType       @relation(fields: [leaveTypeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, leaveTypeId, year])
+  @@index([employeeId, year])
+}
+
+model LeaveRequest {
+  id                  String             @id @default(cuid())
+  employeeId          String
+  leaveTypeId         String
+  startDate           DateTime           @db.Date
+  endDate             DateTime           @db.Date
+  businessDays        Float
+  isHalfDay           Boolean            @default(false)
+  halfDaySession      HalfDaySession?
+  isEmergency         Boolean            @default(false)
+  reason              String
+  status              LeaveRequestStatus @default(PENDING)
+  managerApprovedById String?
+  managerApprovedAt   DateTime?
+  reviewedById        String?
+  reviewComment       String?
+  reviewedAt          DateTime?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  employee   EmployeeProfile  @relation("EmployeeLeaveRequests", fields: [employeeId], references: [id], onDelete: Cascade)
+  leaveType  LeaveType        @relation(fields: [leaveTypeId], references: [id])
+  reviewedBy EmployeeProfile? @relation("ReviewedLeaveRequests", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([employeeId])
+  @@index([status])
+  @@index([startDate, endDate])
+}
+
+model LeaveEncashmentRequest {
+  id           String             @id @default(cuid())
+  employeeId   String
+  leaveTypeId  String
+  year         Int
+  daysEncashed Float
+  amountMinor  Int                @default(0)
+  status       LeaveRequestStatus @default(PENDING)
+  approvedById String?
+  comment      String?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  employee  EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  leaveType LeaveType       @relation(fields: [leaveTypeId], references: [id])
+
+  @@index([employeeId, year])
+}
+
+model PublicHoliday {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  date           DateTime @db.Date
+  year           Int
+  description    String?
+  isRecurring    Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, date])
+  @@index([organizationId, year])
+}
+
+// ==========================================
+// MODULE 4: ATTENDANCE, SHIFTS & LABOUR ACT
+// ==========================================
+
+model WorkShift {
+  id                       String   @id @default(cuid())
+  organizationId           String
+  name                     String
+  code                     String
+  startTime                String   @default("09:00")
+  endTime                  String   @default("17:30")
+  breakMinutes             Int      @default(30)  // 30-min rest break after 5h
+  graceLateMinutes         Int      @default(15)
+  normalDailyMinutes       Int      @default(480) // Max 8 hrs/day
+  maxWeeklyMinutes         Int      @default(2880)// Max 48 hrs/week
+  maxDailyOvertimeMinutes  Int      @default(240) // Max 4 hrs OT/day
+  maxWeeklyOvertimeMinutes Int      @default(1440)// Max 24 hrs OT/week
+  overtimeMultiplier       Float    @default(1.5) // 1.5x basic remuneration
+  isDefault                Boolean  @default(false)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  attendanceLogs AttendanceLog[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId])
+}
+
+model AttendanceLog {
+  id                    String           @id @default(cuid())
+  employeeId            String
+  shiftId               String?
+  date                  DateTime         @db.Date
+  clockIn               DateTime?
+  clockOut              DateTime?
+  totalMinutes          Int              @default(0)
+  breakMinutes          Int              @default(0)
+  lateMinutes           Int              @default(0)
+  earlyDepartureMinutes Int              @default(0)
+  overtimeMinutes       Int              @default(0)
+  status                AttendanceStatus @default(PRESENT)
+  source                AttendanceSource @default(WEB)
+  workMode              WorkMode         @default(OFFICE)
+  gpsLat                Float?
+  gpsLng                Float?
+  gpsLocationLabel      String?
+  isLocked              Boolean          @default(false)
+  notes                 String?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  employee EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  shift    WorkShift?      @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+
+  @@unique([employeeId, date])
+  @@index([date])
+  @@index([employeeId, date])
+}
+
+model AttendanceRegularization {
+  id                    String               @id @default(cuid())
+  employeeId            String
+  attendanceDate        DateTime             @db.Date
+  requestedClockIn      DateTime
+  requestedClockOut     DateTime
+  workMode              WorkMode             @default(OFFICE)
+  reason                String
+  status                RegularizationStatus @default(PENDING)
+  managerApprovedById   String?
+  hrVerifiedById        String?
+  reviewComment         String?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  employee EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId, status])
+}
+
+model AttendanceMonthLock {
+  id             String   @id @default(cuid())
+  organizationId String
+  year           Int
+  month          Int
+  isLocked       Boolean  @default(false)
+  lockedById     String?
+  lockedAt       DateTime?
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, year, month])
+}
+
+// ==========================================
+// MODULE 6: PAYROLL, NEPAL SSF & INCOME TAX
+// ==========================================
+
+model SalaryComponent {
+  id                  String              @id @default(cuid())
+  organizationId      String
+  name                String
+  code                String
+  type                SalaryComponentType
+  isTaxable           Boolean             @default(true)
+  isSsfApplicable     Boolean             @default(false)
+  isBasicComponent    Boolean             @default(false)
+  isRecurring         Boolean             @default(true)
+  calculationMethod   CalculationMethod   @default(FIXED)
+  defaultValue        Float               @default(0) // Minor units if FIXED, % if PERCENT_OF_BASIC
+  effectiveFrom       DateTime            @default(now()) @db.Date
+  isActive            Boolean             @default(true)
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  organization       Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employeeComponents EmployeeSalaryComponent[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId])
+}
+
+model EmployeeSalaryComponent {
+  id            String   @id @default(cuid())
+  employeeId    String
+  componentId   String
+  amountMinor   Int      @default(0)
+  percentage    Float?
+  effectiveFrom DateTime @default(now()) @db.Date
+  updatedAt     DateTime @updatedAt
+
+  employee  EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  component SalaryComponent @relation(fields: [componentId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, componentId])
+}
+
+model PayrollRun {
+  id                    String        @id @default(cuid())
+  organizationId        String
+  year                  Int
+  month                 Int
+  status                PayrollStatus @default(DRAFT)
+  totalEmployees        Int           @default(0)
+  totalGrossMinor       Int           @default(0)
+  totalEmployeeSsfMinor Int           @default(0)
+  totalEmployerSsfMinor Int           @default(0)
+  totalTaxMinor         Int           @default(0)
+  totalNetMinor         Int           @default(0)
+  hrVerifiedById        String?
+  hrVerifiedAt          DateTime?
+  financeApprovedById   String?
+  financeApprovedAt     DateTime?
+  lockedAt              DateTime?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  payslips     Payslip[]
+
+  @@unique([organizationId, year, month])
+}
+
+model Payslip {
+  id                      String   @id @default(cuid())
+  payrollRunId            String
+  employeeId              String
+  year                    Int
+  month                   Int
+  workingDays             Int
+  presentDays             Float
+  paidLeaveDays           Float
+  unpaidLeaveDays         Float    @default(0)
+  overtimeMinutes         Int      @default(0)
+
+  basicSalaryMinor        Int
+  allowancesMinor         Int      @default(0)
+  overtimePayMinor        Int      @default(0)
+  bonusMinor              Int      @default(0)
+  grossSalaryMinor        Int
+
+  // Nepal SSF Contribution Breakdown (11% Employee + 20% Employer = 31%)
+  employeePfMinor         Int      @default(0) // 10%
+  employeeSstMinor        Int      @default(0) // 1%
+  employeeSsfMinor        Int      @default(0) // 11% total
+  employerPfMinor         Int      @default(0) // 10%
+  employerGratuityMinor   Int      @default(0) // 8.33%
+  employerInsuranceMinor  Int      @default(0) // 1.67%
+  employerSstMinor        Int      @default(0) // 1% (when configured as employer SST)
+  employerSsfMinor        Int      @default(0) // 20% total
+
+  incomeTaxMinor          Int      @default(0)
+  loanDeductionMinor      Int      @default(0)
+  advanceDeductionMinor   Int      @default(0)
+  otherDeductionMinor     Int      @default(0)
+  totalDeductionsMinor    Int
+  netSalaryMinor          Int
+
+  earningsBreakdown       Json?
+  deductionsBreakdown     Json?
+  createdAt               DateTime @default(now())
+
+  payrollRun PayrollRun      @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+  employee   EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([payrollRunId, employeeId])
+  @@index([employeeId, year, month])
+}
+
+// ==========================================
+// MODULE 7: PERFORMANCE MANAGEMENT
+// ==========================================
+
+model PerformanceCycle {
+  id             String                 @id @default(cuid())
+  organizationId String
+  title          String
+  startDate      DateTime               @db.Date
+  endDate        DateTime               @db.Date
+  status         PerformanceCycleStatus @default(ACTIVE)
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  goals        EmployeeGoalKpi[]
+  appraisals   PerformanceAppraisal[]
+
+  @@index([organizationId])
+}
+
+model EmployeeGoalKpi {
+  id               String     @id @default(cuid())
+  cycleId          String
+  employeeId       String
+  title            String
+  description      String?
+  weightagePercent Int        @default(25)
+  targetMetric     String?
+  selfScore        Float?
+  managerScore     Float?
+  status           GoalStatus @default(ON_TRACK)
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  cycle    PerformanceCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  employee EmployeeProfile  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([cycleId, employeeId])
+}
+
+model PerformanceAppraisal {
+  id                          String         @id @default(cuid())
+  cycleId                     String
+  employeeId                  String
+  stage                       AppraisalStage @default(SELF_EVALUATION)
+  selfRating                  Float?
+  selfComments                String?
+  managerRating               Float?
+  managerComments             String?
+  deptHeadComments            String?
+  hrComments                  String?
+  finalRating                 Float?
+  recommendedIncrementPercent Float?
+  recommendedPromotionTitle   String?
+  trainingRecommendations     String?
+  managementApprovedById      String?
+  createdAt                   DateTime       @default(now())
+  updatedAt                   DateTime       @updatedAt
+
+  cycle    PerformanceCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  employee EmployeeProfile  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([cycleId, employeeId])
+}
+
+// ==========================================
+// MODULE 8: ESS NOTICES & HR REQUESTS
+// ==========================================
+
+model CompanyNotice {
+  id             String    @id @default(cuid())
+  organizationId String
+  title          String
+  content        String
+  category       String    @default("GENERAL")
+  isPinned       Boolean   @default(false)
+  publishedById  String
+  expiresAt      DateTime? @db.Date
+  createdAt      DateTime  @default(now())
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  publishedBy  EmployeeProfile @relation(fields: [publishedById], references: [id])
+
+  @@index([organizationId, createdAt])
+}
+
+model HrRequest {
+  id                   String          @id @default(cuid())
+  employeeId           String
+  type                 HrRequestType
+  subject              String
+  details              String
+  requestedAmountMinor Int?
+  installmentMonths    Int?
+  status               HrRequestStatus @default(PENDING)
+  managerApprovedById  String?
+  hrApprovedById       String?
+  reviewComment        String?
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  employee EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId, status])
+}
+
+// ==========================================
+// MODULE 9: SEPARATION & SECTION 148 SETTLEMENT
+// ==========================================
+
+model SeparationRequest {
+  id                          String           @id @default(cuid())
+  employeeId                  String
+  separationType              SeparationType
+  reason                      String
+  legalGroundsDocumentation   String?          // Mandatory for Termination / Retrenchment
+  initiatedById               String
+  submittedDate               DateTime         @default(now()) @db.Date
+  requestedLastWorkingDate    DateTime         @db.Date
+  approvedLastWorkingDate     DateTime?        @db.Date
+  requiredNoticeDays          Int              @default(30)
+  noticeServedDays            Int              @default(30)
+  noticeShortfallDays         Int              @default(0)
+  status                      SeparationStatus @default(SUBMITTED)
+  deptReviewedById            String?
+  hrReviewedById              String?
+  managementApprovedById      String?
+  reviewComment               String?
+
+  // Clearance & Section 148 15-Day Final Settlement
+  handoverCompleted           Boolean   @default(false)
+  assetCleared                Boolean   @default(false)
+  outstandingLoanMinor        Int       @default(0)
+  unusedLeaveDays             Float     @default(0)
+  unusedLeaveEncashmentMinor  Int       @default(0)
+  finalSalaryMinor            Int       @default(0)
+  gratuitySsfReconcileMinor   Int       @default(0)
+  noticeDeductionMinor        Int       @default(0)
+  netSettlementMinor          Int       @default(0)
+  settlementDueDate           DateTime? @db.Date // Last Working Date + 15 days (Labour Act Sec 148)
+  settledAt                   DateTime?
+  experienceLetterIssued      Boolean   @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  employee EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId, status])
+}
